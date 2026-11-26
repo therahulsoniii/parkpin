@@ -1,0 +1,6 @@
+{
+  "name": "ParkPin Campus",
+  "description": "Uber-style offline-first two-wheeler parking finder, 1-tap spot saver, walk-back compass, and guard alert app for LPU Campus.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

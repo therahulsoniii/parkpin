@@ -1,0 +1,108 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated LPU rider profile synced via Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Rider display name (1-80 characters)."
+        },
+        "email": {
+          "type": "string",
+          "description": "Google account email address (optional, up to 120 characters)."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Verified E.164 phone number from Firebase Phone Auth (optional, up to 24 characters)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Google profile photo URL (optional, up to 500 characters)."
+        },
+        "vehicleName": {
+          "type": "string",
+          "description": "Two-wheeler model name such as Honda Activa 6G (optional, up to 60 characters)."
+        },
+        "campusRole": {
+          "type": "string",
+          "enum": ["STUDENT", "STAFF"],
+          "description": "Campus commuter role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on writes."
+        }
+      },
+      "required": ["userId", "displayName", "campusRole", "createdAt", "updatedAt"]
+    },
+    "CloudSpotRecord": {
+      "title": "CloudSpotRecord",
+      "description": "Cloud-synced two-wheeler parking log entry owned by a signed-in rider.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "lotId": {
+          "type": "string",
+          "description": "Campus parking lot identifier."
+        },
+        "lotName": {
+          "type": "string",
+          "description": "Human-readable LPU lot name."
+        },
+        "zoneCode": {
+          "type": "string",
+          "description": "Painted pillar/row zone code (e.g. B3)."
+        },
+        "landmarkChip": {
+          "type": "string",
+          "description": "Quick visual landmark tag (optional, up to 80 characters)."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional rider note (up to 200 characters)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "CLEARED"],
+          "description": "Parking session status."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on writes."
+        }
+      },
+      "required": ["userId", "lotId", "lotName", "zoneCode", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only rider profile document for Google-authenticated users."
+    },
+    "/users/{userId}/spots/{spotId}": {
+      "schema": { "$ref": "#/entities/CloudSpotRecord" },
+      "description": "Owner-scoped real-time parking spot history synced across devices."
+    }
+  }
+}

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Bold high-contrast Uber-inspired ParkPin silhouette centered in 66dp safe zone -->
+    <!-- Outer crisp white location pin -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,23 C39.64,23 28,34.64 28,49 C28,67.5 54,86 54,86 C54,86 80,67.5 80,49 C80,34.64 68.36,23 54,23 Z" />
+    <!-- Inner dark circle cutout -->
+    <path
+        android:fillColor="#FF0D0F14"
+        android:pathData="M54,33 C45.16,33 38,40.16 38,49 C38,57.84 45.16,65 54,65 C62.84,65 70,57.84 70,49 C70,40.16 62.84,33 54,33 Z" />
+    <!-- Bold Amber 'P' + Parking Pillar accent inside pin -->
+    <path
+        android:fillColor="#FFF5A623"
+        android:pathData="M48,39 L56,39 C60.42,39 64,42.36 64,46.5 C64,50.64 60.42,54 56,54 L52.5,54 L52.5,59 L48,59 Z M52.5,43.2 L52.5,49.8 L55.8,49.8 C57.8,49.8 59.3,48.35 59.3,46.5 C59.3,44.65 57.8,43.2 55.8,43.2 Z" />
+</vector>

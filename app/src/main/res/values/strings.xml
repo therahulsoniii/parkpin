@@ -1,0 +1,51 @@
+<resources>
+    <string name="app_name">ParkPin</string>
+    <string name="brand_full_name">ParkPin Campus</string>
+    <string name="campus_badge">LPU · Two-Wheeler</string>
+
+    <!-- Tabs -->
+    <string name="tab_park">Park</string>
+    <string name="tab_find">Find</string>
+    <string name="tab_lots">Lots</string>
+    <string name="tab_account">Account</string>
+
+    <!-- Status Badges -->
+    <string name="status_saved_offline">Saved Offline on Device</string>
+    <string name="status_offline_ready">Offline Ready</string>
+    <string name="status_open">OPEN</string>
+    <string name="status_filling">FILLING</string>
+    <string name="status_full">FULL</string>
+
+    <!-- Park Screen -->
+    <string name="park_cta_primary">+ Park Here Now</string>
+    <string name="park_sheet_headline">Where are you parking?</string>
+    <string name="park_sheet_subhead">Live two-wheeler bay status across LPU</string>
+    <string name="save_spot_cta">Save Spot (Offline Ready)</string>
+    <string name="scan_pole_qr">Scan Pole QR</string>
+    <string name="capture_landmark_photo">Take Landmark Photo</string>
+    <string name="pick_gallery_photo">From Photos</string>
+    <string name="landmark_note_hint">Optional note (e.g. Opposite water cooler)</string>
+    <string name="parked_banner_title">Your two-wheeler is pinned</string>
+    <string name="guide_me_back">Guide Me Back</string>
+
+    <!-- Find Screen -->
+    <string name="find_empty_title">No active parked spot</string>
+    <string name="find_empty_subtitle">Tap Park Here Now when you lock your scooter or bike to save your zone and pillar photo offline.</string>
+    <string name="found_my_bike_cta">I Found My Bike</string>
+    <string name="share_spot_cta">Share Spot</string>
+    <string name="boxed_in_cta">Boxed In?</string>
+    <string name="tap_to_zoom_hint">Tap photo to zoom</string>
+
+    <!-- Lots Screen -->
+    <string name="lots_title">Live Two-Wheeler Lots</string>
+    <string name="rider_view">Rider View</string>
+    <string name="guard_patrol">Guard Patrol</string>
+    <string name="redirect_nearest_open">Redirect to Nearest Open Lot</string>
+    <string name="gate_rules_title">Gate &amp; Timing Rules</string>
+
+    <!-- Help Screen -->
+    <string name="help_title">Boxed-in Alert &amp; Guard Help</string>
+    <string name="send_guard_alert_cta">Send Guard Alert</string>
+    <string name="call_lot_guard">Call Lot Guard</string>
+    <string name="offline_contrast_title">Offline &amp; Contrast Mode</string>
+</resources>
