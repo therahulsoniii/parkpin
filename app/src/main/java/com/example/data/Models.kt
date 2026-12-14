@@ -211,31 +211,11 @@ object LpuCampusData {
     )
 
     fun parsePoleQr(rawValue: String, lots: List<ParkingLotEntity>): Pair<ParkingLotEntity, String>? {
-        val cleaned = rawValue.trim().uppercase()
-        if (cleaned.isEmpty()) return null
-
-        // Look for explicit zone codes like A1..E4 anywhere in QR text
-        val zoneRegex = Regex("""\b([A-E][1-4])\b""")
-        val matchedZone = zoneRegex.find(cleaned)?.groupValues?.get(1)
-        if (matchedZone != null) {
-            val matchedLot = lots.firstOrNull { lot ->
-                lot.zonesList().any { it.equals(matchedZone, ignoreCase = true) }
-            }
-            if (matchedLot != null) return matchedLot to matchedZone
-        }
-
-        // Otherwise match by lot name keywords
-        val lotByName = when {
-            cleaned.contains("MAIN") -> lots.firstOrNull { it.id == "lot_main_gate" }
-            cleaned.contains("34") || cleaned.contains("32") -> lots.firstOrNull { it.id == "lot_block_34" }
-            cleaned.contains("UNI") || cleaned.contains("MALL") -> lots.firstOrNull { it.id == "lot_uni_mall" }
-            cleaned.contains("55") || cleaned.contains("57") -> lots.firstOrNull { it.id == "lot_block_55" }
-            cleaned.contains("BH") || cleaned.contains("HOSTEL") -> lots.firstOrNull { it.id == "lot_bh1_overflow" }
-            else -> null
-        }
-        if (lotByName != null) {
-            return lotByName to (matchedZone ?: lotByName.zonesList().firstOrNull() ?: "B1")
-        }
-        return null
+        val label = rawValue.trim().uppercase()
+        val match = Regex("""(?:(?:LPU|PARKPIN)[ :/_-]+)?(?:ZONE[ :/_-]+)?([A-Z][0-9]{1,2})""")
+            .matchEntire(label) ?: return null
+        val zone = match.groupValues[1]
+        val lot = lots.singleOrNull { zone in it.zonesList() } ?: return null
+        return lot to zone
     }
 }

@@ -1,5 +1,6 @@
 package com.example.data
 
+import androidx.room.withTransaction
 import android.content.Context
 import android.net.Uri
 import androidx.datastore.core.DataStore
@@ -73,24 +74,52 @@ class ParkPinRepository(
         }
     }
 
-    suspend fun saveSpot(spot: ActiveSpotEntity) {
-        database.activeSpotDao().saveSpot(spot)
+    private suspend fun adjustBays(id: String, delta: Int) {
+        val dao = database.parkingLotDao()
+        val lot = dao.findLot(id) ?: return
+        val count = (lot.openBays + delta).coerceIn(0, lot.totalBays)
+        val status = when {
+            count == 0 -> LotStatus.FULL
+            count * 4 < lot.totalBays -> LotStatus.FILLING
+            else -> LotStatus.OPEN
+        }
+        dao.updateLotFullness(id, count, status.name, System.currentTimeMillis())
     }
 
-    /**
-     * Auto-expiry privacy (PDF Slide 21):
-     * Clears the saved spot and deletes any app-private landmark photo file immediately.
-     */
-    suspend fun clearActiveSpot(retrievalSeconds: Int?) {
-        val current = database.activeSpotDao().getActiveSpotOnce()
-        database.activeSpotDao().clearSpot()
-        current?.photoUri?.let { deletePrivatePhotoIfOwned(it) }
+    suspend fun saveSpot(spot: ActiveSpotEntity) {
+        val previous = database.withTransaction {
+            val dao = database.activeSpotDao()
+            val old = dao.getActiveSpotOnce()
+            if (old?.lotId != spot.lotId) {
+                val destination = requireNotNull(database.parkingLotDao().findLot(spot.lotId))
+                require(destination.openBays > 0)
+                old?.let { adjustBays(it.lotId, 1) }
+                adjustBays(spot.lotId, -1)
+            }
+            dao.saveSpot(spot)
+            old
+        }
+        previous?.photoUri?.takeIf { it != spot.photoUri }?.let { deletePrivatePhotoIfOwned(it) }
+        setActiveCloudSpotId(null)
+    }
+
+    suspend fun clearActiveSpot(expected: ActiveSpotEntity, retrievalSeconds: Int?): Boolean {
+        val cleared = database.withTransaction {
+            val dao = database.activeSpotDao()
+            if (dao.getActiveSpotOnce() != expected) return@withTransaction false
+            dao.clearSpot()
+            adjustBays(expected.lotId, 1)
+            true
+        }
+        if (!cleared) return false
+        expected.photoUri?.let { deletePrivatePhotoIfOwned(it) }
         context.parkPinPrefs.edit {
             if (retrievalSeconds != null) {
                 it[PrefKeys.LAST_RETRIEVAL_SECONDS] = retrievalSeconds
             }
             it.remove(PrefKeys.ACTIVE_CLOUD_SPOT_ID)
         }
+        return true
     }
 
     suspend fun setActiveCloudSpotId(spotId: String?) {
@@ -163,13 +192,16 @@ class ParkPinRepository(
     private suspend fun deletePrivatePhotoIfOwned(uriString: String) = withContext(Dispatchers.IO) {
         runCatching {
             val uri = Uri.parse(uriString)
-            if (uri.scheme == "file") {
-                uri.path?.let { File(it).takeIf { f -> f.exists() }?.delete() }
-            } else if (uriString.contains("parking_photos")) {
-                val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: return@runCatching
-                val file = File(File(context.filesDir, "parking_photos"), fileName)
-                if (file.exists()) file.delete()
+            val root = File(context.filesDir, "parking_photos").canonicalFile
+            val name = uri.lastPathSegment ?: return@runCatching
+            val file = File(root, name).canonicalFile
+            if (file.parentFile != root || !file.isFile) return@runCatching
+            val owned = when (uri.scheme) {
+                "file" -> uri.path == file.path
+                "content" -> uri.authority == "${context.packageName}.fileprovider"
+                else -> false
             }
+            if (owned) file.delete()
         }
     }
 }

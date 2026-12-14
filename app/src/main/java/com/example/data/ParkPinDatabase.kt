@@ -74,6 +74,9 @@ interface ParkingLotDao {
     @Query("SELECT * FROM parking_lots")
     fun observeLots(): Flow<List<ParkingLotEntity>>
 
+    @Query("SELECT * FROM parking_lots WHERE id = :id")
+    suspend fun findLot(id: String): ParkingLotEntity?
+
     @Query("SELECT COUNT(*) FROM parking_lots")
     suspend fun getLotCount(): Int
 

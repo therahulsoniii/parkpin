@@ -76,7 +76,7 @@ data class PhoneAuthUiState(
         get() = !isSendingOtp && !isVerifyingOtp && localNumber.filter(Char::isDigit).length >= selectedCountry.minLocalDigits
 
     val canVerifyOtp: Boolean
-        get() = !isVerifyingOtp && !isSendingOtp && !isResendingOtp && otpCode.length == 6 && !verificationId.isNullOrBlank()
+        get() = !isSessionExpired && !isVerifyingOtp && !isSendingOtp && !isResendingOtp && otpCode.length == 6 && !verificationId.isNullOrBlank()
 
     val canResendOtp: Boolean
         get() = !isResendingOtp && !isVerifyingOtp && (resendSecondsRemaining <= 0 || isSessionExpired) && submittedE164.isNotBlank()
@@ -156,7 +156,10 @@ class PhoneAuthController(
 
     private var forceResendingToken: PhoneAuthProvider.ForceResendingToken? = null
 
+    private var requestVersion = 0L
+
     fun clearSessionToken() {
+        requestVersion++
         forceResendingToken = null
     }
 
@@ -172,13 +175,17 @@ class PhoneAuthController(
         onAutoRetrievalTimeout: (verificationId: String) -> Unit,
         onVerificationFailed: (friendlyMessage: String, isSessionExpired: Boolean) -> Unit
     ) {
+        val version = ++requestVersion
+        if (!isResend) forceResendingToken = null
         val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
             override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+                if (version != requestVersion) return
                 Log.d(TAG, "Phone verification auto-completed via Play Services / SMS Retriever")
                 onAutoVerifiedCredential(credential)
             }
 
             override fun onVerificationFailed(exception: FirebaseException) {
+                if (version != requestVersion) return
                 Log.w(TAG, "Phone verification failed: ${exception.message}", exception)
                 val (msg, expired) = mapFirebasePhoneError(exception)
                 onVerificationFailed(msg, expired)
@@ -188,12 +195,14 @@ class PhoneAuthController(
                 verificationId: String,
                 token: PhoneAuthProvider.ForceResendingToken
             ) {
+                if (version != requestVersion) return
                 Log.d(TAG, "SMS OTP dispatched successfully (verificationId received)")
                 forceResendingToken = token
                 onCodeSent(verificationId)
             }
 
             override fun onCodeAutoRetrievalTimeOut(verificationId: String) {
+                if (version != requestVersion) return
                 Log.d(TAG, "SMS auto-retrieval window timed out; manual entry remains available")
                 onAutoRetrievalTimeout(verificationId)
             }

@@ -155,7 +155,15 @@ fun SignInScreen(
         )
     }
 
+    fun canSwitchMethod(): Boolean {
+        val phone = uiState.phoneAuthState
+        if (isGoogleLoading || phone.isVerifyingOtp) return false
+        onEditPhoneNumber()
+        return true
+    }
+
     fun triggerInteractiveGoogleSignIn() {
+        if (!canSwitchMethod()) return
         onClearAuthError()
         isGoogleLoading = true
         onGoogleSignInClicked(
@@ -269,7 +277,8 @@ fun SignInScreen(
                         subtitle = "Verify with a 6-digit SMS OTP powered by Firebase Authentication.",
                         onSelectCountry = onSelectPhoneCountry,
                         onPhoneNumberChange = onPhoneNumberChange,
-                        onSendOtpClick = {
+                        onSendOtpClick = request@{
+                            if (isGoogleLoading) return@request
                             val activity = context.findPhoneAuthActivity()
                             if (activity != null) {
                                 onSendPhoneOtp(activity)
@@ -278,8 +287,9 @@ fun SignInScreen(
                             }
                         },
                         onOtpChange = onPhoneOtpChange,
-                        onVerifyOtpClick = onVerifyPhoneOtp,
-                        onResendOtpClick = {
+                        onVerifyOtpClick = { if (!isGoogleLoading) onVerifyPhoneOtp() },
+                        onResendOtpClick = request@{
+                            if (isGoogleLoading) return@request
                             val activity = context.findPhoneAuthActivity()
                             if (activity != null) {
                                 onResendPhoneOtp(activity)
@@ -349,7 +359,7 @@ fun SignInScreen(
                         UberSecondaryButton(
                             text = "Continue as Guest",
                             onClick = {
-                                onContinueAsGuest(
+                                if (canSwitchMethod()) onContinueAsGuest(
                                     guestNameInput.ifBlank { "Guest Rider" },
                                     uiState.settings.guestVehicleName
                                 )

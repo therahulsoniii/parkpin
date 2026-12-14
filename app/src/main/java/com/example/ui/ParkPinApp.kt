@@ -56,9 +56,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.auth.attemptAutoSignIn
 import com.example.data.AppTab
 import com.example.data.AuthSessionMode
 import com.example.data.LpuCampusData
@@ -88,7 +86,6 @@ fun ParkPinApp(viewModel: ParkPinViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var pendingPhotoTarget by remember { mutableStateOf<PendingPhotoTarget?>(null) }
     var pendingCaptureUri by remember { mutableStateOf<Uri?>(null) }
@@ -98,7 +95,6 @@ fun ParkPinApp(viewModel: ParkPinViewModel) {
         )
     }
 
-    var hasCheckedStartupAutoSignIn by remember { mutableStateOf(false) }
 
     // Check location permissions and connectivity on launch
     LaunchedEffect(Unit) {
@@ -106,22 +102,6 @@ fun ParkPinApp(viewModel: ParkPinViewModel) {
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         viewModel.onLocationPermissionChanged(fine || coarse)
         viewModel.refreshConnectivity()
-    }
-
-    // Attempt silent Google Credential Manager restore once on cold startup if no persisted session exists
-    LaunchedEffect(uiState.isAuthInitialized) {
-        if (uiState.isAuthInitialized && !hasCheckedStartupAutoSignIn) {
-            hasCheckedStartupAutoSignIn = true
-            if (!uiState.isAuthenticated) {
-                attemptAutoSignIn(
-                    context = context,
-                    credentialManager = credentialManager,
-                    scope = scope,
-                    onAuthSuccess = { /* AuthStateListener updates UI and opens Park tab automatically */ },
-                    onUnauthenticated = { /* Remain on standalone SignInScreen */ }
-                )
-            }
-        }
     }
 
     LaunchedEffect(uiState.snackbarMessage) {

@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -212,11 +213,6 @@ class ParkPinViewModel(application: Application) : AndroidViewModel(application)
             sensorTracker.observeCompass().collect { heading ->
                 compassFlow.value = heading
             }
-        }
-        // Check persisted Firebase Auth user immediately so restarts bypass login with zero flicker
-        Firebase.auth.currentUser?.let { persistedUser ->
-            handleAuthUserChange(persistedUser)
-            isFirebaseAuthLoadedFlow.value = true
         }
         // Real-time FirebaseAuth state observation
         viewModelScope.launch {
@@ -501,12 +497,7 @@ class ParkPinViewModel(application: Application) : AndroidViewModel(application)
             isSaveSheetOpenFlow.value = true
             snackbarFlow.value = "Pole QR scanned: ${lot.shortName} · Zone $zone"
         } else {
-            val sanitized = rawValue.trim().take(12).uppercase()
-            if (sanitized.isNotEmpty()) {
-                spotDraftFlow.value = spotDraftFlow.value.copy(zoneCode = sanitized)
-                isSaveSheetOpenFlow.value = true
-                snackbarFlow.value = "Pole tag set to $sanitized"
-            }
+            snackbarFlow.value = "Unknown pole code. Scan a zone like B3 or select it manually."
         }
     }
 
@@ -539,8 +530,11 @@ class ParkPinViewModel(application: Application) : AndroidViewModel(application)
     fun saveSpotOffline() {
         val draft = spotDraftFlow.value
         val lot = uiState.value.lots.firstOrNull { it.id == draft.lotId }
-            ?: uiState.value.lots.firstOrNull()
             ?: return
+        if (draft.zoneCode !in lot.zonesList()) {
+            snackbarFlow.value = "Select a valid zone for ${lot.shortName}."
+            return
+        }
 
         val gps = uiState.value.riderLocation
         val useLiveLatLng = gps != null && CampusGeoMath.distanceMeters(
@@ -563,63 +557,79 @@ class ParkPinViewModel(application: Application) : AndroidViewModel(application)
             savedOffline = true
         )
 
-        viewModelScope.launch {
+        if (!isSaveSheetOpenFlow.value) return
+        mutateSpot {
             repository.saveSpot(spot)
-            if (lot.openBays > 0) {
-                val nextOpen = (lot.openBays - 1).coerceAtLeast(0)
-                val nextStatus = computeLotStatus(nextOpen, lot.totalBays)
-                repository.updateLotFullness(lot.id, nextOpen, nextStatus)
-            }
             isSaveSheetOpenFlow.value = false
             lastSavedJustNowFlow.value = true
 
-            // Real-time cloud sync if signed in with Google or Phone
-            if (Firebase.auth.currentUser != null) {
-                cloudAccountRepo.recordCloudSpot(
-                    lotId = spot.lotId,
-                    lotName = spot.lotName,
-                    zoneCode = spot.zoneCode,
-                    landmarkChip = spot.landmarkChip,
-                    note = spot.note
-                ).onSuccess { docId ->
-                    repository.setActiveCloudSpotId(docId)
-                }
-                snackbarFlow.value = "Saved Offline & Synced to Account · ${spot.lotName} ${spot.zoneCode}"
-            } else {
-                snackbarFlow.value = "Saved Offline on Device · ${spot.lotName} Zone ${spot.zoneCode}"
+            val label = "${spot.lotName} · ${spot.zoneCode}"
+            snackbarFlow.value = "Saved on device · $label"
+            viewModelScope.launch {
+                delay(4500)
+                lastSavedJustNowFlow.value = false
             }
+            val uid = Firebase.auth.currentUser?.uid ?: return@mutateSpot
+            val result = kotlinx.coroutines.withTimeoutOrNull(8000L) {
+                cloudAccountRepo.recordCloudSpot(
+                    lotId = spot.lotId, lotName = spot.lotName,
+                    zoneCode = spot.zoneCode, landmarkChip = spot.landmarkChip, note = spot.note
+                ).getOrNull()
+            }
+            if (Firebase.auth.currentUser?.uid != uid) return@mutateSpot
+            if (result != null) {
+                repository.setActiveCloudSpotId(result)
+                snackbarFlow.value = "Saved and synced · $label"
+            } else {
+                snackbarFlow.value = "Saved on device · Cloud sync unconfirmed"
+            }
+        }
+    }
 
-            delay(4500)
-            lastSavedJustNowFlow.value = false
+    private var updatingSpot = false
+
+    private fun mutateSpot(action: suspend () -> Unit) {
+        if (updatingSpot) {
+            snackbarFlow.value = "Finishing the previous update. Try again shortly."
+            return
+        }
+        updatingSpot = true
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.e("ParkPin", "Parking update failed", failure)
+                snackbarFlow.value = "Check the saved spot and lot availability before retrying."
+            } finally {
+                updatingSpot = false
+            }
         }
     }
 
     fun markBikeFound() {
-        val currentSpot = uiState.value.activeSpot
-        val activeCloudId = uiState.value.settings.activeCloudSpotId
-        val elapsedRetrievalSec = findStartMillis?.let {
-            ((System.currentTimeMillis() - it) / 1000L).toInt().coerceIn(5, 3600)
+        val currentSpot = uiState.value.activeSpot ?: return
+        val elapsed = findStartMillis?.let {
+            ((System.currentTimeMillis() - it) / 1000L).toInt().coerceIn(0, 3600)
         }
-        findStartMillis = null
-
-        viewModelScope.launch {
-            if (currentSpot != null) {
-                val lot = uiState.value.lots.firstOrNull { it.id == currentSpot.lotId }
-                if (lot != null) {
-                    val nextOpen = (lot.openBays + 1).coerceAtMost(lot.totalBays)
-                    repository.updateLotFullness(lot.id, nextOpen, computeLotStatus(nextOpen, lot.totalBays))
-                }
-            }
-            if (Firebase.auth.currentUser != null && !activeCloudId.isNullOrBlank()) {
-                cloudAccountRepo.markCloudSpotCleared(activeCloudId)
-            }
-            repository.clearActiveSpot(elapsedRetrievalSec)
+        mutateSpot {
+            val activeCloudId = repository.settingsFlow.first().activeCloudSpotId
+            if (!repository.clearActiveSpot(currentSpot, elapsed)) return@mutateSpot
+            findStartMillis = null
+            lastSavedJustNowFlow.value = false
             spotDraftFlow.value = SpotDraft(
-                lotId = selectedLotIdFlow.value,
-                zoneCode = uiState.value.selectedLot?.zonesList()?.getOrNull(2) ?: "B3"
+                lotId = currentSpot.lotId,
+                zoneCode = currentSpot.zoneCode
             )
             currentTabFlow.value = AppTab.PARK
-            snackbarFlow.value = "Spot cleared & photo auto-deleted. Ride safe!"
+            snackbarFlow.value = "Spot cleared on device. Ride safe!"
+            if (Firebase.auth.currentUser != null && !activeCloudId.isNullOrBlank()) {
+                val synced = kotlinx.coroutines.withTimeoutOrNull(8000L) {
+                    cloudAccountRepo.markCloudSpotCleared(activeCloudId).isSuccess
+                }
+                if (synced != true) snackbarFlow.value = "Spot cleared locally · Cloud update unconfirmed"
+            }
         }
     }
 
@@ -704,6 +714,7 @@ class ParkPinViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun editPhoneNumber() {
+        if (phoneAuthStateFlow.value.isVerifyingOtp) return
         otpCountdownJob?.cancel()
         otpCountdownJob = null
         phoneAuthController.clearSessionToken()
@@ -732,7 +743,7 @@ class ParkPinViewModel(application: Application) : AndroidViewModel(application)
 
     fun sendPhoneOtp(activity: Activity) {
         val current = phoneAuthStateFlow.value
-        if (current.isSendingOtp) return
+        if (current.isSendingOtp || current.isVerifyingOtp || current.isResendingOtp) return
 
         when (val validation = validateAndFormatPhone(current.selectedCountry, current.localNumber)) {
             is PhoneValidationResult.Invalid -> {
@@ -794,7 +805,7 @@ class ParkPinViewModel(application: Application) : AndroidViewModel(application)
             e164PhoneNumber = e164,
             isResend = isResend,
             onAutoVerifiedCredential = { credential ->
-                completePhoneSignInWithCredential(credential, display)
+                if (!phoneAuthStateFlow.value.isVerifyingOtp) completePhoneSignInWithCredential(credential, display)
             },
             onCodeSent = { verificationId ->
                 phoneAuthStateFlow.value = phoneAuthStateFlow.value.copy(
@@ -836,10 +847,10 @@ class ParkPinViewModel(application: Application) : AndroidViewModel(application)
 
     fun verifyPhoneOtp() {
         val current = phoneAuthStateFlow.value
-        if (current.isVerifyingOtp) return
+        if (current.isVerifyingOtp || current.isResendingOtp || current.isSendingOtp) return
 
         val verificationId = current.verificationId
-        if (verificationId.isNullOrBlank()) {
+        if (current.isSessionExpired || verificationId.isNullOrBlank()) {
             phoneAuthStateFlow.value = current.copy(
                 isSessionExpired = true,
                 errorMessage = "OTP session expired. Tap Resend OTP to receive a fresh code.",

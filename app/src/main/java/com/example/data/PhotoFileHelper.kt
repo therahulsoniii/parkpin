@@ -25,13 +25,16 @@ object PhotoFileHelper {
     fun copyPickedUriToPrivateFile(context: Context, sourceUri: Uri, prefix: String): String? {
         return runCatching {
             val dir = File(context.filesDir, "parking_photos").apply { mkdirs() }
-            val destFile = File(dir, "${prefix}_${System.currentTimeMillis()}.jpg")
-            context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                FileOutputStream(destFile).use { output ->
-                    input.copyTo(output)
+            val destFile = File.createTempFile("img_${prefix}_", ".jpg", dir)
+            try {
+                checkNotNull(context.contentResolver.openInputStream(sourceUri)).use { input ->
+                    FileOutputStream(destFile).use { output -> check(input.copyTo(output) > 0) }
                 }
+                Uri.fromFile(destFile).toString()
+            } catch (failure: Exception) {
+                destFile.delete()
+                throw failure
             }
-            Uri.fromFile(destFile).toString()
         }.getOrNull()
     }
 }
